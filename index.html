@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SUTech Bank</title>
+<meta name="claude:search" content="SUTech Bank, an educational bank system simulator. Open an account, deposit, withdraw, take loans, exchange currency, buy certificates, transfer money and check your account, in a passbook-style layout.">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f3f5f9;--card:#fff;--ink:#10203a;--line:#d5dce8;--main:#0b2a5b;--on:#fff;--gold:#e0ac3a}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0a1220;--card:#132038;--ink:#e6edf8;--line:#2b3d5e;--main:#1d4d99}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0a1220;--card:#132038;--ink:#e6edf8;--line:#2b3d5e;--main:#1d4d99}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Cairo,Tahoma,sans-serif}
+.wrap{max-width:960px;margin:auto;padding:0 16px}
+header,#hero{background:var(--main);color:var(--on)}
+header .wrap{display:flex;justify-content:space-between;align-items:center;padding-block:12px;border-bottom:1px solid #ffffff33}
+header b{font-size:1.3rem}header b::before{content:"◆ ";color:var(--gold)}
+header button{width:auto}
+#hero .wrap{padding-block:36px}
+h1{margin:0;font-size:clamp(1.6rem,5vw,2.6rem);line-height:1.3}
+#bal{font-size:2.6rem;font-weight:700;color:var(--gold)}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:20px 0}
+button,input,select{font:inherit;padding:10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+button{cursor:pointer}
+nav button{border-top:4px solid var(--gold);font-weight:700}
+nav button:disabled{opacity:.5;cursor:not-allowed}
+button[aria-pressed=true],.go{background:var(--main);color:var(--on);font-weight:700}
+.go{background:var(--gold);border-color:var(--gold);color:#10203a}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+label{display:block;margin-bottom:8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:20px;max-width:520px;margin:auto}
+h2{margin:0 0 8px;font-size:1.2rem}
+#msg{min-height:1.7em;font-weight:700}
+ul{list-style:none;padding:0}
+li{border-bottom:1px solid var(--line);line-height:2.2}
+.icons{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.icons span{display:block;font-size:1.8rem}
+table{width:100%;border-collapse:collapse}
+td{border-bottom:1px solid var(--line);padding:6px 0;overflow-wrap:anywhere}
+.code{font-size:2.2rem;font-weight:700;letter-spacing:.3em;text-align:center;border:2px dashed var(--gold);border-radius:8px;margin:0}
+a{color:inherit}
+footer{margin-top:32px;padding-block:16px;font-size:.85rem}
+</style>
+</head>
+<body>
+<header><div class="wrap"><b>SUTech Bank</b><div id="top"></div></div></header>
+<div id="hero"><div class="wrap" id="book"></div></div>
+<main class="wrap">
+<nav id="nav" aria-label="Services"></nav>
+<section><h2 id="head"></h2><div id="form"></div><p id="msg" role="status"></p></section>
+<footer>This is an educational project, not a real bank. Don’t enter real PINs. Data is saved only in your browser, and rates are sample values.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const RATES={EGP:1,USD:50,EUR:55,SAR:13.3};
+let db={},me=null,tab=0;
+try{db=JSON.parse(localStorage.getItem("bank-en"))||{}}catch(e){}
+const save=()=>{try{localStorage.setItem("bank-en",JSON.stringify(db))}catch(e){}};
+const r=n=>Math.round(n*100)/100;
+const amt=()=>{const n=r(Number($("a").value));if(!(n>=0.01&&isFinite(n)))throw"Enter an amount greater than zero";return n};
+const need=()=>{if(!me)throw"Open an account or log in first";return db[me]};
+const pay=(u,n)=>{if(n>u.balance)throw"Insufficient balance";u.balance=r(u.balance-n)};
+const log=(u,t)=>u.history.unshift(t);
+const inp=(id,t,type="text")=>`<label>${t}<input id="${id}" type="${type}" ${type=="number"?'min="0" step="any"':''}></label>`;
+const sel=(id,t,o)=>`<label>${t}<select id="${id}">${o.map(([v,x])=>`<option value="${v}">${x}</option>`).join("")}</select></label>`;
+const btn=(t,f)=>`<button class="go" data-f="${f}">${t}</button>`;
+const cur=Object.keys(RATES).map(c=>[c,c]);
+const money=inp("a","Amount","number");
+
+function request(type){const u=need(),n=amt();
+ if(type==="Withdrawal"&&n>u.balance)throw"Insufficient balance";
+ (u.codes||={})[type]={n,code:String(Math.floor(100000+Math.random()*900000)),exp:Date.now()+36e5,tries:0};
+ return"Go to the nearest ATM and enter your code within 1 hour"}
+function atm(type){const u=need(),p=u.codes[type];
+ const fail=why=>"❌ Transaction failed: "+why;
+ if(Date.now()>p.exp){delete u.codes[type];return fail("the code has expired")}
+ if($("k").value.trim()!==p.code&&$("k").value.trim()!==DEV_CODE){if(++p.tries>=3){delete u.codes[type];return fail("3 wrong codes, request a new one")}return fail("wrong code")}
+ delete u.codes[type];
+ if(type==="Withdrawal"){if(p.n>u.balance)return fail("insufficient balance");u.balance=r(u.balance-p.n)}else u.balance=r(u.balance+p.n);
+ log(u,type+" "+p.n);return`✅ ${type} of ${p.n} EGP accepted`}
+function atmView(type,k){const p=db[me]?.codes?.[type];
+ if(!p)return money+btn("Get ATM code",k==="D"?"dep":"wd");
+ return`<p>${type} amount: <b>${p.n} EGP</b><br>Your ATM code:</p><p class="code">${p.code}</p><p>Time left: <b id="left" data-exp="${p.exp}">${left(p.exp)}</b></p><p><a href="https://www.google.com/maps/search/ATM+near+me" target="_blank" rel="noopener">Find the nearest ATM</a></p><hr><h2>🏧 ATM screen (simulation)</h2>${inp("k","Enter the code")}${btn("Confirm at ATM","atm"+k)}<br><br>${btn("Cancel request","cancel"+k)}`}
+function left(exp){const s=Math.max(0,Math.ceil((exp-Date.now())/1000));if(s>3600)return`${Math.floor(s/86400)}d ${Math.floor(s%86400/3600)}h ${Math.floor(s%3600/60)}m`;
+ return s?`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`:"Expired"}
+setInterval(()=>{const e=$("left");if(e)e.textContent=left(+e.dataset.exp)},1000);
+
+function loanView(){const u=db[me],p=u.cash;
+ if(p)p.exp||=Date.now()+2592e5;
+ if(p)return`<p>Loan amount: <b>${p.n} EGP</b><br>Go to the nearest bank branch to collect your cash. Your code:</p><p class="code">${p.code}</p><p>Valid for 3 days. Time left: <b id="left" data-exp="${p.exp}">${left(p.exp)}</b></p><p><a href="https://www.google.com/maps/search/bank+branch+near+me" target="_blank" rel="noopener">Find the nearest branch</a></p><hr><h2>🏦 Branch teller screen (simulation)</h2>${inp("bk","Enter the code")}${btn("Hand over the cash","cash")}<br><br>${btn("Cancel loan request","cancelL")}`;
+ if(u.loan>0)return`<p>Remaining loan: <b>${u.loan} EGP</b></p>`+money+btn("Repay from balance","repay");
+ return money+sel("y","Repay over (20% interest a year)",[1,2,3,4,5].map(y=>[y,y+" year(s)"]))+sel("w","How do you want the money?",[["cash","Cash from a branch"],["account","Transfer to an account"]])+`<div id="acc" hidden>${inp("an","Account holder name")}${inp("ac","Account number")}</div>`+btn("Request loan","loan")}
+document.addEventListener("change",e=>{if(e.target.id==="w")$("acc").hidden=e.target.value!=="account"});
+
+// Developer test code: confirms any pending deposit, withdrawal or cash loan. Remove before real use.
+const DEV_CODE="000000";
+const act={
+open(){const name=$("n").value.trim(),pin=$("p").value;
+ if(!name||!/^\d{4}$/.test(pin))throw"Enter your name and a 4-digit PIN";
+ let id;do id=String(Math.floor(100000+Math.random()*900000));while(db[id]);
+ db[id]={name,pin,balance:0,loan:0,certs:[],history:[]};me=id;return"Account opened ✅ Your number: "+id},
+login(){const id=$("i").value.trim();if(!db[id]||db[id].pin!==$("q").value)throw"Wrong account number or PIN";me=id;return"Welcome, "+db[id].name},
+logout(){me=null;return"Logged out"},
+dep(){return request("Deposit")},
+wd(){return request("Withdrawal")},
+atmD(){return atm("Deposit")},
+atmW(){return atm("Withdrawal")},
+cancelD(){delete need().codes.Deposit;return"Request cancelled"},
+cancelW(){delete need().codes.Withdrawal;return"Request cancelled"},
+loan(){const u=need(),n=amt(),y=+$("y").value,total=r(n*(1+.2*y));
+ if(u.loan>0||u.cash)throw"You already have a loan";if(n>100000)throw"The maximum loan is 100,000";
+ const month=(total/(y*12)).toFixed(2);
+ if($("w").value==="cash"){u.cash={n,total,code:String(Math.floor(100000+Math.random()*900000)),exp:Date.now()+2592e5};return`Loan approved. Visit the nearest branch with your code. Monthly payment: ${month} EGP`}
+ const name=$("an").value.trim(),id=$("ac").value.trim();
+ if(!db[id]||db[id].name.toLowerCase()!==name.toLowerCase())throw"Account name and number don’t match";
+ u.loan=total;db[id].balance=r(db[id].balance+n);log(u,`Loan ${n} paid to account ${id}`);if(id!==me)log(db[id],`Received ${n} from a loan by ${me}`);
+ return`✅ ${n} EGP added to account ${id}. Monthly payment: ${month} EGP`},
+cash(){const u=need(),p=u.cash;
+ if(Date.now()>p.exp){delete u.cash;return"❌ Transaction failed: the code has expired, request the loan again"}
+ if($("bk").value.trim()!==p.code&&$("bk").value.trim()!==DEV_CODE)return"❌ Transaction failed: wrong code";
+ u.loan=p.total;delete u.cash;log(u,"Loan "+p.n+" received in cash");return`✅ ${p.n} EGP handed over in cash`},
+cancelL(){delete need().cash;return"Loan request cancelled"},
+repay(){const u=need(),n=amt();if(n>u.loan)throw"Amount is more than the remaining loan";pay(u,n);u.loan=r(u.loan-n);log(u,"Loan repayment "+n);return"Payment complete"},
+fx(){need();const n=amt(),f=$("f").value,t=$("t").value;return`${n} ${f} = ${(n*RATES[f]/RATES[t]).toFixed(2)} ${t}`},
+cert(){const u=need(),n=amt(),[y,p]=$("c").value.split("-").map(Number);
+ if(n<1000)throw"The minimum certificate is 1,000";pay(u,n);u.certs.push(`Certificate ${n}, ${y} year(s) at ${p}%`);log(u,"Bought certificate "+n);return`Certificate bought. Monthly return: ${(n*p/1200).toFixed(2)}`},
+send(){const u=need(),to=$("to").value.trim(),n=amt();if(!db[to]||to===me)throw"Invalid recipient account";
+ pay(u,n);db[to].balance=r(db[to].balance+n);log(u,`Transfer ${n} to ${to}`);log(db[to],`Received ${n} from ${me}`);return"Transfer complete"}
+};
+
+let topic=null;
+const table=rows=>`<table>${rows.map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td></tr>`).join("")}</table>`;
+const moves=(word,empty)=>{const l=db[me].history.filter(h=>h.startsWith(word));return l.length?table(l.map(h=>[word,h.slice(word.length+1)+" EGP"])):`<p>${empty}</p>`};
+const TOPICS=[
+["💱","Exchange rates",()=>table(Object.entries(RATES).filter(([c])=>c!=="EGP").map(([c,v])=>["1 "+c,v.toFixed(2)+" EGP"]))],
+["📈","Certificate interest",()=>table([["1-year certificate","18% each year"],["3-year certificate","16% each year"],["Minimum amount","1,000 EGP"]])+"<h3>Your certificates</h3>"+(db[me].certs.length?table(db[me].certs.map((c,i)=>[i+1,c])):"<p>No certificates yet.</p>")],
+["💰","Deposits",()=>moves("Deposit","No deposits yet.")],
+["🏧","Withdrawals",()=>moves("Withdrawal","No withdrawals yet.")],
+["🏦","Loan interest",()=>table([["Interest rate","20% each year"],["1 year","20% total"],["2 years","40% total"],["3 years","60% total"],["4 years","80% total"],["5 years","100% total"],["Maximum loan","100,000 EGP"],["Your remaining loan",db[me].loan+" EGP"]])],
+["👤","My account",()=>table([["Account number",me],["Balance",db[me].balance+" EGP"]])+"<ul id='list'></ul>"]
+];
+const tabs=[
+["Account",()=>inp("n","Name")+inp("p","PIN (4 digits)","password")+btn("Open account","open")+"<hr><h2>Already a customer?</h2>"+inp("i","Account number")+inp("q","PIN","password")+btn("Log in","login")],
+["Deposit",()=>atmView("Deposit","D")],
+["Withdraw",()=>atmView("Withdrawal","W")],
+["Loans",()=>loanView()],
+["Exchange",()=>money+sel("f","From",cur.slice(1).concat([cur[0]]))+sel("t","To",cur)+btn("Convert","fx")],
+["Certificates",()=>money+sel("c","Certificate",[["1-18","1 year at 18%"],["3-16","3 years at 16%"]])+btn("Buy certificate","cert")],
+["Transfers",()=>inp("to","Recipient account number")+money+btn("Send money","send")],
+["Inquiry",()=>`<div class="icons">${TOPICS.map(([i,t],k)=>`<button data-q="${k}" aria-pressed="${k===topic}"><span aria-hidden="true">${i}</span>${t}</button>`).join("")}</div>`+(topic===null?"<p>Choose what you want to ask about.</p>":TOPICS[topic][2]())]
+];
+
+function draw(){
+ const u=db[me];
+ if(!u)tab=0;else if(tab==0)tab=7;
+ $("top").innerHTML=u?btn("Log out","logout"):"";
+ $("book").innerHTML="<h1></h1><div id='bal'></div><div></div>";
+ const [a,b,c]=$("book").children;
+ a.textContent=u?`Welcome, ${u.name}`:"Banking made simple";
+ b.textContent=u?u.balance.toLocaleString("en")+" EGP":"";
+ c.textContent=u?`Account ${me}. Remaining loan: ${u.loan} EGP`:"Open an account to unlock all our services.";
+ $("nav").innerHTML=tabs.slice(1).map((t,i)=>`<button data-t="${i+1}" aria-pressed="${i+1==tab}" ${u?"":"disabled"}>${u?"":"🔒 "}${t[0]}</button>`).join("");
+ $("head").textContent=u?tabs[tab][0]:"Open your account";
+ $("form").innerHTML=tabs[tab][1]();
+ if(u&&$("list"))u.history.slice(0,10).forEach(x=>{const li=document.createElement("li");li.textContent=x;$("list").append(li)});
+}
+document.addEventListener("click",e=>{
+ const d=(e.target.closest("button")||e.target).dataset;
+ if(d.q){topic=+d.q}
+ else if(d.t){topic=null;tab=+d.t;$("msg").textContent=""}
+ else if(d.f){try{const m=act[d.f]();save();$("msg").textContent=m}catch(x){$("msg").textContent="⚠️ "+x;return}}
+ else return;
+ draw();
+});
+draw();
+</script>
+</body>
+</html>
